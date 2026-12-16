@@ -4,6 +4,56 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <cstring>
+#include <sstream>
+#include <cmath>
+#include <type_traits>
+#include <vector>
+
+template<typename T>
+void editRepresentation(T value, unsigned index, Operation op) {
+    std::vector<unsigned char> bytes(sizeof value);
+    std::memcpy(bytes.data(), &value, sizeof value);
+    auto edited = changeRepresentation(bytes, index, op);
+    std::cout << "Before: "; printRepresentation(bytes);
+    std::cout << "After:  "; printRepresentation(edited);
+    // Arbitrary representations of bool and long double can be invalid.
+    // Retain the edited bytes without interpreting them as a C++ object.
+    if constexpr (!std::is_same_v<T, bool> && !std::is_same_v<T, long double>) {
+        std::memcpy(&value, edited.data(), sizeof value);
+        if constexpr (std::is_same_v<T, char>)
+            std::cout << "Result (char code): " << static_cast<int>(value) << '\n';
+        else std::cout << "Result: " << value << '\n';
+    } else {
+        std::cout << "Edited object representation shown above.\n";
+    }
+}
+
+template<typename T>
+void editIntegral(const std::string& text, unsigned index, Operation op) {
+    std::istringstream input(text);
+    long long value;
+    char extra;
+    if (!(input >> value) || (input >> extra) ||
+        value < static_cast<long long>(std::numeric_limits<T>::min()) ||
+        value > static_cast<long long>(std::numeric_limits<T>::max())) {
+        std::cout << "Invalid value for this type\n";
+        return;
+    }
+    editRepresentation(static_cast<T>(value), index, op);
+}
+
+template<typename T>
+void editReal(const std::string& text, unsigned index, Operation op) {
+    std::istringstream input(text);
+    T value;
+    char extra;
+    if (!(input >> value) || (input >> extra)) {
+        std::cout << "Invalid floating point value\n";
+        return;
+    }
+    editRepresentation(value, index, op);
+}
 
 int main() {
     printSizes();
@@ -26,11 +76,11 @@ int main() {
     for (std::uint32_t value : {0u, 1u, 15u, 0x80000001u})
         std::cout << value << " -> " << countOnes(value) << '\n';
 
-    std::cout << "\nInteractive editor: type int, float or double (or quit): ";
+    std::cout << "\nInteractive editor: bool, char, short, int, long, float, double, long_double (or quit): ";
     std::string type;
     while (std::cin >> type && type != "quit") {
         std::cout << "Value, bit index (0 = least significant), operation (set/clear/toggle): ";
-        double input;
+        std::string input;
         unsigned index;
         std::string command;
         if (!(std::cin >> input >> index >> command)) return 1;
@@ -40,22 +90,19 @@ int main() {
         else if (command == "toggle") op = Operation::Toggle;
         else { std::cout << "Unknown operation\n"; continue; }
         try {
-            if (type == "int") {
-                if (!(input >= std::numeric_limits<int>::min() && input <= std::numeric_limits<int>::max()) ||
-                    input != static_cast<int>(input)) {
-                    std::cout << "Expected an integer in int range\n";
-                } else {
-                    int value = static_cast<int>(input);
-                    printInteger(value); printInteger(editInteger(value, index, op));
-                }
-            } else if (type == "float") {
-                float value = static_cast<float>(input);
-                printFloat(value); printFloat(editFloat(value, index, op));
-            } else if (type == "double") {
-                printDouble(input); printDouble(editDouble(input, index, op));
-            } else std::cout << "Unknown type\n";
+            if (type == "bool") {
+                if (input == "0" || input == "1") editRepresentation(input == "1", index, op);
+                else std::cout << "Expected 0 or 1\n";
+            } else if (type == "char") editIntegral<char>(input, index, op);
+            else if (type == "short") editIntegral<short>(input, index, op);
+            else if (type == "int") editIntegral<int>(input, index, op);
+            else if (type == "long") editIntegral<long>(input, index, op);
+            else if (type == "float") editReal<float>(input, index, op);
+            else if (type == "double") editReal<double>(input, index, op);
+            else if (type == "long_double") editReal<long double>(input, index, op);
+            else std::cout << "Unknown type\n";
         } catch (const std::out_of_range& error) { std::cout << error.what() << '\n'; }
-        std::cout << "\nType int, float or double (or quit): ";
+        std::cout << "\nType bool, char, short, int, long, float, double, long_double (or quit): ";
     }
 }
 
