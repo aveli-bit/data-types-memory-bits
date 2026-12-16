@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
+#include <algorithm>
 
 static_assert(CHAR_BIT == 8, "Requires 8-bit bytes");
 static_assert(sizeof(float) == 4 && sizeof(double) == 8, "Requires binary32 and binary64");
@@ -23,6 +24,38 @@ std::uint64_t changeBit(std::uint64_t value, unsigned index, unsigned width, Ope
         case Operation::Toggle: value ^= mask; break;
     }
     return value;
+}
+
+std::vector<unsigned char> changeRepresentation(const std::vector<unsigned char>& bytes,
+                                                unsigned index, Operation op) {
+    if (index >= bytes.size() * CHAR_BIT) throw std::out_of_range("bit index outside representation");
+    // On little-endian machines the least significant byte is stored first.
+    // On big-endian machines it is stored last.
+    const unsigned short marker = 1;
+    unsigned char first;
+    std::memcpy(&first, &marker, 1);
+    auto result = bytes;
+    const std::size_t offset = first == 1 ? index / CHAR_BIT
+                                          : bytes.size() - 1 - index / CHAR_BIT;
+    const auto mask = static_cast<unsigned char>(1u << (index % CHAR_BIT));
+    switch (op) {
+        case Operation::Set: result[offset] |= mask; break;
+        case Operation::Clear: result[offset] &= static_cast<unsigned char>(~mask); break;
+        case Operation::Toggle: result[offset] ^= mask; break;
+    }
+    return result;
+}
+
+void printRepresentation(const std::vector<unsigned char>& bytes) {
+    const unsigned short marker = 1;
+    unsigned char first;
+    std::memcpy(&first, &marker, 1);
+    for (std::size_t n = 0; n < bytes.size(); ++n) {
+        const auto byte = bytes[first == 1 ? bytes.size() - 1 - n : n];
+        for (int bit = CHAR_BIT - 1; bit >= 0; --bit) std::cout << ((byte >> bit) & 1);
+        if (n + 1 != bytes.size()) std::cout << ' ';
+    }
+    std::cout << '\n';
 }
 
 unsigned countOnes(std::uint32_t value) {
